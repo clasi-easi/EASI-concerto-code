@@ -1,0 +1,10 @@
+{
+"r.executablePath": "C:/Program Files/R/R-4.6.2/bin/x64/R.exe",
+"r.consolePath": "C:/Program Files/R/R-4.6.2/bin/x64/R.exe",
+"r.libPaths": [
+    "C:/Users/lisac/AppData/Local/R/win-library/4.6"
+],
+"r.lsp.args": ["--vanilla"],
+"r.lsp.debug": true,
+"r.lsp.enabled": true
+}
