@@ -17,7 +17,9 @@ testRunner.component('participantDetailSessions', {
       search: '',
       page: 1,
       participantId: null,
-      testCode: '*'
+      testIteration: '*',
+      testCode: '*',
+      status: "*"
     };
 
     this.$onInit = function() {
@@ -53,9 +55,10 @@ testRunner.component('participantDetailSessions', {
 
     $scope.add = function() {
       sessions.addDialog({
-        participant_id: $scope.participant.id
+        participant_id: $scope.participant.id,
+        sessions: $scope.sessionsCollection
       }).then(session => {
-        notif.toast(transFilter('panel_session_added', {id: $scope.participant.customId}));
+        notif.toast(transFilter('panel_session_added', {id: $scope.participant.id}));
       });
     }
 
@@ -89,10 +92,11 @@ testRunner.component('participantDetailSessions', {
 
     $scope.goToAudit = function(session) {
       const oldPath = $location.path();
-      const newPath = '/participant/'+$scope.participant.id+'/audit/'+session.fullId;
+      const newPath = '/participant/'+$scope.participant.id+'/audit/'+session.fullId+'-'+session.testIteration;
       
       if(oldPath !== newPath) {
-        $location.path('/participant/'+$scope.participant.id+'/audit/'+session.fullId);
+        //$location.path('/participant/'+$scope.participant.id+'/audit/'+session.fullId);
+        $location.path(newPath);
       } else {
         $route.reload();
       }

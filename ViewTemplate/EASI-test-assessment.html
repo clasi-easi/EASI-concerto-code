@@ -1,24 +1,60 @@
 <src>
-	<div class="page" ng-controller="assessment" layout="column" layout-align="start stretch">
-		<test-header></test-header>
+  <div class="page" ng-controller="assessment" layout="column" layout-align="start stretch">
+    <test-header></test-header>
 
-		<form name="form" flex="noshrink">
-			<md-content layout="column" layout-align="start stretch" layout-margin="" class="page-content">
-				<div ng-repeat="item in items track by $index" ng-switch="item.type" class="item">
-					<md-subheader class="md-primary stem" ng-html="item.stem_trans|trans" ng-if="item.stem_trans && ($index == 0 || items[$index-1].stem_trans != item.stem_trans)" style="align-self: flex-start;"></md-subheader>
-					<item-options ng-switch-when="options" item="item"></item-options>
-					<item-open ng-switch-when="open" item="item"></item-open>
-					<item-range ng-switch-when="range" item="item"></item-range>
-					<item-subtract ng-switch-when="subtract" item="item"></item-subtract>
-				</div>
-				<div layout layout-align="end center" class="sticky-buttons-container">
-					<md-button class="md-raised" name="assessmentDate"><md-icon>date_range</md-icon> {{trans:test_change_assessment_date}}</md-button>
-					<md-button class="md-raised" name="previous" ng-show="R.canGoBack && R.page &gt; 1"><md-icon>arrow_back</md-icon> {{trans:go_back}}</md-button>
-					<md-button class="md-raised" name="save"><md-icon style="color: orange;">save</md-icon> {{trans:save}}</md-button>
-					<md-button class="md-raised md-primary" name="next" ng-disabled="!isValid(form)"><md-icon style="color: green;">done</md-icon> {{trans:submit}}</md-button>
-				</div>
-			</md-content>
-		</form>
-		<test-footer></test-footer>
-	</div>
+    <form name="form" flex="noshrink">
+      <md-content layout="column" layout-align="start stretch" layout-margin="" class="page-content">
+        <div ng-class="{'group-container' : !group.hideGroup}" ng-repeat="group in groups track by $index">
+          <div ng-if="hasGroups && !group.hideGroup" class="group-header" layout="row"
+            layout-align="space-between center">
+            <span class="md-headline"> [[ group.groupLabel|trans ]] </span>
+            <div layout="row" layout="row" layout-align="start center" ng-if="group.groupCanSkip">
+              <div ng-form="skipForm" class="skip-reason" ng-if="group.groupSkipped">
+                <md-input-container style="width: 200px; padding-top: 30px !important;">
+                  <label>Skip Reason</label>
+                  <md-select name="skipReason" ng-model="group.groupSkipReason" aria-label="skipreason"
+                    ng-required="group.groupSkipped" ng-change="skipReasonChanged(group)" name="skipReason">
+                    <md-option value=""><em>Not selected</em></md-option>
+                    <md-option ng-repeat="reason in groupDiscontinueReasons" ng-value="reason">
+                      [[reason.label|trans]]
+                    </md-option>
+                  </md-select>
+                  <div ng-messages="skipForm.skipReason.$error" multiple md-auto-hide="false">
+                    <div ng-message="required">
+                      Please enter a skip reason.
+                    </div>
+                  </div>
+                </md-input-container>
+              </div>
+              <md-button ng-if="!group.groupSkipped" class="md-raised" ng-click="skipGroup(group)"><md-icon
+                  style="color: green">skip_next</md-icon>
+                [["test_skip_this_section"|trans]]</span></md-button>
+              <md-button ng-if="group.groupSkipped" class="md-raised" ng-click="skipGroup(group)" name="skipGroup">
+                <md-icon style="color: red">skip_previous</md-icon> [["test_unskip_this_section"|trans]]</md-button>
+            </div>
+          </div>
+
+          <div class="group-content" ng-if="!group.groupSkipped" group-id="{{group.groupId}}">
+            <div ng-repeat="stimulus in group.stimuli track by $index">
+              <stim-card stimulus="stimulus" discontinue-message="stimulus.discontinueMessage"
+                on-change="handleChange(changeResult)">
+              </stim-card>
+            </div>
+          </div>
+        </div>
+
+        <div layout layout-align="end center" class="sticky-buttons-container">
+          <md-button class="md-raised" name="assessmentDate"><md-icon>date_range</md-icon>
+            [["test_change_assessment_date"|trans]]</md-button>
+          <md-button class="md-raised" name="previous"
+            ng-show="R.canGoBack && R.page &gt; 1"><md-icon>arrow_back</md-icon> [["go_back"|trans]]</md-button>
+          <md-button class="md-raised" name="save"><md-icon style="color: orange">save</md-icon>
+            [["save"|trans]]</md-button>
+          <md-button id="test-submit" class="md-raised md-primary" name="next" ng-disabled="!isValid(form)"><md-icon
+              style="color: green">done</md-icon> [["submit"|trans]]</md-button>
+        </div>
+      </md-content>
+    </form>
+    <test-footer></test-footer>
+  </div>
 </src>

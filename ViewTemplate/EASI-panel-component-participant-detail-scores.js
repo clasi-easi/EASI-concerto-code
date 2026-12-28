@@ -1,163 +1,279 @@
 const defaultColors = [
-  "#3366CC", "#DC3912", "#FF9900", "#109618", "#990099", "#3B3EAC", "#0099C6", "#DD4477", "#66AA00", "#B82E2E", "#316395", "#994499", "#22AA99", "#AAAA11", "#6633CC", "#E67300", "#8B0707", "#329262", "#5574A6", "#651067"
+  '#3366CC',
+  '#DC3912',
+  '#FF9900',
+  '#109618',
+  '#990099',
+  '#3B3EAC',
+  '#0099C6',
+  '#DD4477',
+  '#66AA00',
+  '#B82E2E',
+  '#316395',
+  '#994499',
+  '#22AA99',
+  '#AAAA11',
+  '#6633CC',
+  '#E67300',
+  '#8B0707',
+  '#329262',
+  '#5574A6',
+  '#651067',
 ];
 
 testRunner.component('participantDetailScores', {
-  templateUrl: "/ViewTemplate/EASI-panel-component-participant-detail-scores/html",
+  templateUrl: '/ViewTemplate/EASI-panel-component-participant-detail-scores/html',
   bindings: {
-    participant: "="
+    participant: '=',
   },
-  controller: function controller($scope, tests, sessions, scores, $window, auth) {
+  controller: function controller($scope, sessions, scores, $window, transFilter, $timeout) {
     $scope.participant = null;
-    $scope.testService = tests;
 
     $scope.scoresCollection = [];
+    $scope.scoreObjects = [];
+    $scope.reactivityCollection = [];
+    $scope.ratingTable = [];
     $scope.scoresDataSets = [];
-
     $scope.tests = [];
+    $scope.allTests = [];
+    $scope.selectedTestCodes = [];
+    $scope.selectedTests = [];
+    $scope.testSelections = [];
     $scope.summaryDataSets = [];
-
+    $scope.suppressTestsWatch = false;
     $scope.ongoingFetchesNum = 0;
+    $scope.displayEmpty = true;
+    $scope.selectedTestIteration = '0';
+    $scope.maxTestIteration = 0;
+    $scope.initialIteration = transFilter('panel_initial_session');
+    $scope.allIterations = transFilter('panel_all_sessions');
+    $scope.testSessionIterations = [
+      { label: $scope.initialIteration, value: '0' },
+      { label: $scope.allIterations, value: '*' },
+    ];
+    $scope.ratingOrder = [
+      {
+        trait: 'Tactile hyperreactivity',
+        testCodes: ['TPL', 'TPD', 'TPS', 'TPO', 'SR', 'Overall'],
+      },
+      {
+        trait: 'Tactile hyporeactivity',
+        testCodes: ['TPL', 'TPD', 'TPS', 'Overall'],
+      },
+      {
+        trait: 'Auditory hyperreactivity',
+        testCodes: ['AL', 'SR', 'Overall'],
+      },
+      {
+        trait: 'Auditory hyporeactivity',
+        testCodes: ['AL', 'Overall'],
+      },
+      {
+        trait: 'Gravitational hyperreactivity',
+        testCodes: ['PC', 'SR', 'Overall'],
+      },
+      {
+        trait: 'Olfactory hyperreactivity',
+        testCodes: ['SR', 'Overall'],
+      },
+    ];
+    $scope.showRetest = false;
     $scope.query = {
       participantId: null,
       tests: {},
       allTests: 1,
       metrics: {},
       allMetrics: 1,
-      datesPreset: 'all'
+      testIteration: '0',
+      datesPreset: 'all',
     };
     $scope.expandables = {
       tests: false,
       summary: true,
       history: false,
-      details: true
+      details: true,
     };
 
-    this.$onInit = function() {
+    // Gets called when user toggles all tests vs test selection, and show all vs only tests with scores
+    $scope.allTestsChanged = function () {
+      $scope.suppressTestsWatch = true;
+      if ($scope.query.allTests) {
+        $scope.query.tests = {};
+        $scope.updateCharts();
+      } else {
+        $scope.query.tests = {};
+        angular.forEach($scope.tests, function (test) {
+          $scope.query.tests[test.id] = 0;
+        });
+      }
+    };
+
+    $scope.testSelectionChanged = function () {
+      let hasSelected = false;
+
+      angular.forEach($scope.query.tests, function (selected) {
+        if (selected === 1) {
+          hasSelected = true;
+        }
+      });
+
+      if (hasSelected) {
+        $scope.updateCharts();
+      }
+    };
+
+    this.$onInit = async function () {
       $scope.participant = this.participant;
       $scope.query.participantId = this.participant.id;
-      tests.fetchAll();
-      $scope.getScores();
-    }
+      $scope.maxTestIteration = await sessions.fetchSessionMaxIteration($scope.participant.id);
+      if ($scope.maxTestIteration > 0) {
+        for (let i = 1; i <= $scope.maxTestIteration; i++) {
+          const iterationLabel = transFilter('panel_retest_session', { value: i });
+          $scope.testSessionIterations.push({ label: iterationLabel, value: i });
+        }
+      }
+      $scope.$applyAsync();
+      // lets see if I can do only one fetch
+      $scope.fetchScores();
+    };
 
     //scores
-    let makeScoresDataSet = function() {
+    let makeScoresDataSet = function () {
       let dataSets = [];
-      const metrics = $scope.scoresCollection.map((elem) => elem.name).filter((elem, index, self) => self.indexOf(elem) === index);
-      for(let i=0;i<metrics.length;i++) {
+      const metrics = $scope.scoresCollection
+        .filter((elem) => $scope.selectedTestCodes.includes(elem.testCode))
+        .map((elem) => elem.name)
+        .filter((elem, index, self) => self.indexOf(elem) === index);
+      for (let i = 0; i < metrics.length; i++) {
         let metric = metrics[i];
 
         dataSets.push({
           label: metric,
-          data: $scope.scoresCollection.filter(score => score.name === metric).map(score => {
-            if(score.name.indexOf("z score") != -1) score.value = Math.max(-3, Math.min(score.value, 3));
-            return score;
-          }),
+          data: $scope.scoresCollection
+            .filter((score) => score.name === metric)
+            .map((score) => {
+              if (score.name.indexOf('z score') != -1)
+                score.value = Math.max(-3, Math.min(score.value, 3));
+              return score;
+            }),
           parsing: {
             xAxisKey: 'timeCreated',
-            yAxisKey: 'value'
+            yAxisKey: 'value',
           },
           backgroundColor: defaultColors[i],
           borderColor: defaultColors[i],
-          color: defaultColors[i]
+          color: defaultColors[i],
         });
       }
       $scope.scoresDataSets = dataSets;
-    }
+    };
 
     let scoresChart = null;
-    let drawScoresChart = function() {
-      if(scoresChart !== null) {
+    let drawScoresChart = function () {
+      if (scoresChart !== null) {
         scoresChart.destroy();
         scoresChart = null;
       }
 
       const elem = document.getElementById('scoresChart');
-      if(elem) {
+      if (elem) {
         const ctx = document.getElementById('scoresChart').getContext('2d');
         scoresChart = new Chart(ctx, {
           type: 'line',
           data: {
-            datasets: $scope.scoresDataSets
+            datasets: $scope.scoresDataSets,
           },
           options: {
+            animation: false,
             scales: {
               y: {
-                beginAtZero: true
+                beginAtZero: true,
               },
               x: {
                 type: 'time',
                 time: {
-                  unit: 'day'
-                }
-              }
+                  unit: 'day',
+                },
+              },
             },
             plugins: {
               legend: {
                 labels: {
                   font: {
-                    size: 16
-                  }
-                }
-              }
-            }
-          }
+                    size: 16,
+                  },
+                },
+              },
+            },
+          },
         });
       }
-    }
+    };
 
     //summary
-    let makeSummaryDataSet = function() {
+    let makeSummaryDataSet = function () {
       let dataSets = [];
       let summaryScores = [];
-      const tests = $scope.tests.filter(test => test.summaryScores).forEach(test => {
-        let testScores = JSON.parse(test.summaryScores);
-        testScores.forEach(testScore => testScore.testCode = test.code);
-        summaryScores.push(...testScores);
+      $scope.selectedTests.forEach((test) => {
+        if (test.summaryScores !== undefined) {
+          let testScores = JSON.parse(test.summaryScores);
+          testScores.forEach((testScore) => (testScore.testCode = test.code));
+          summaryScores.push(...testScores);
+        }
       });
       summaryScores.sort((a, b) => a.order - b.order);
 
-      for(let i=0;i<summaryScores.length;i++) {
+      for (let i = 0; i < summaryScores.length; i++) {
         const summaryScore = summaryScores[i];
-        let data = $scope.scoresCollection.filter(score => score.testCode === summaryScore.testCode && score.name === summaryScore.name).map(score => {
-          if(score.name.indexOf("z score") != -1) score.value = Math.max(-3, Math.min(score.value, 3));
-          score.label = summaryScore.label;
-          return score;
-        });
-        if(data.length === 0) {
-          data = [{value: NaN, label: summaryScore.label}];
+        let data = [];
+        data = $scope.scoresCollection
+          .filter(
+            (score) =>
+              score.testCode === summaryScore.testCode &&
+              score.name.toLowerCase() === summaryScore.name.toLowerCase(),
+          )
+          .map((score) => {
+            if (score.name.toLowerCase().indexOf('z score') != -1)
+              score.value = Math.max(-3, Math.min(score.value, 3));
+            score.label = summaryScore.label;
+            return score;
+          });
+        if (data.length === 0 && $scope.displayEmpty) {
+          data = [{ value: null, label: summaryScore.label }];
         }
 
-        const color = summaryScore.color ? summaryScore.color : defaultColors[i];
-        dataSets.push({
-          label: summaryScore.label,
-          data: data,
-          parsing: {
-            xAxisKey: 'value',
-            yAxisKey: 'label'
-          },
-          backgroundColor: color,
-          borderColor: color,
-          color: color
-        });
+        if (data.length) {
+          const color = summaryScore.color ? summaryScore.color : defaultColors[i];
+          dataSets.push({
+            label: summaryScore.label,
+            data: data,
+            parsing: {
+              xAxisKey: 'value',
+              yAxisKey: 'label',
+            },
+            backgroundColor: color,
+            borderColor: color,
+            color: color,
+          });
+        }
       }
       $scope.summaryDataSets = dataSets;
-    }
+    };
 
     let summaryChart = null;
-    let drawSummaryChart = function() {
-      if(summaryChart !== null) {
+    let drawSummaryChart = function () {
+      if (summaryChart !== null) {
         summaryChart.destroy();
         summaryChart = null;
       }
 
       const elem = document.getElementById('summaryChart');
-      if(elem) {
+      if (elem) {
         const ctx = document.getElementById('summaryChart').getContext('2d');
         summaryChart = new Chart(ctx, {
           type: 'bar',
           data: {
-            datasets: $scope.summaryDataSets
+            datasets: $scope.summaryDataSets,
           },
           options: {
             indexAxis: 'y',
@@ -168,66 +284,113 @@ testRunner.component('participantDetailScores', {
                 max: 3,
                 grid: {
                   color: (t) => {
-                    return t.tick.value === 0 ? "black" : Chart.defaults.borderColor;
-                  }
-                }
+                    return t.tick.value === 0 ? 'black' : Chart.defaults.borderColor;
+                  },
+                },
               },
               y: {
                 stacked: true,
                 ticks: {
-                  callback: function(value, index, ticks) {
+                  callback: function (value, index, ticks) {
                     const set = $scope.summaryDataSets[index];
-                    return set.label + (set.data.length > 0 && !isNaN(set.data[0].value) ? " = " + set.data[0].value.toFixed(3) : "");
-                  }
-                }
-              }
+                    return (
+                      set.label +
+                      (set.data.length > 0 &&
+                      set.data[0].value !== null &&
+                      !isNaN(set.data[0].value)
+                        ? ' = ' + set.data[0].value.toFixed(3)
+                        : '')
+                    );
+                  },
+                },
+              },
             },
             plugins: {
               legend: {
-                display: false
-              }
-            }
+                display: false,
+              },
+            },
           },
         });
       }
-    }
+    };
 
-    $scope.getTestScores = function(testCode, withFeedbackOnly = false) {
-      return $scope.scoresCollection.filter(e => e.testCode === testCode && (!withFeedbackOnly || e.feedback));
-    }
+    // This is a fetch for the template
+    $scope.getTestScores = function (testCode) {
+      return $scope.scoresCollection.filter((e) => e.testCode === testCode);
+    };
 
-    $scope.getScores = function() {
+    $scope.fetchScores = function () {
       $scope.ongoingFetchesNum++;
-      scores.fetch($scope.query).then(response => {
+      scores.fetch($scope.query).then((response) => {
+        $scope.allTests = response.tests;
         $scope.scoresCollection = response.collection;
-        $scope.tests = response.tests;
+        $scope.scoreObjects = scores.buildScoresObjectArray(response.collection, response.tests);
+        $scope.reactivityCollection = response.reactivityCollection;
+        $scope.makeRatingTable();
 
-        makeScoresDataSet();
-        drawScoresChart();
-
-        makeSummaryDataSet();
-        drawSummaryChart();
-
-        $scope.ongoingFetchesNum--;
-        $scope.$apply();
-      });
-    }
-
-    $scope.print = function() {
-      $window.print();
-    }
-    
-    $scope.getAdminName = function() {
-      	if (typeof auth.user.name !='undefined' && auth.user.name) {
-        	return auth.user.name; 
-        } else {
-        	return auth.user.login; 
+        // Test selections are the switches
+        if ($scope.testSelections.length === 0) {
+          $scope.testSelections = response.tests;
+          angular.forEach($scope.testSelections, function (test) {
+            if ($scope.query.tests[test.id] === undefined) {
+              $scope.query.tests[test.id] = 0;
+            }
+          });
         }
-    }
-    
-    $scope.getAdminLogin = function() {
-      console.log("auth login " + auth.user.login); 
-      return auth.user.login;
-    }
-  }
+        $scope.updateCharts();
+        $scope.ongoingFetchesNum--;
+      });
+    };
+
+    $scope.makeRatingTable = function () {
+      $scope.ratingTable = [];
+      if ($scope.reactivityCollection.length > 0) {
+        $scope.ratingOrder.forEach((ratingOrderItem) => {
+          const myRatings = $scope.reactivityCollection.filter(
+            (rating) => rating.trait === ratingOrderItem.trait,
+          );
+          $scope.ratingTable.push({ trait: ratingOrderItem.trait, type: 'header' });
+          ratingOrderItem.testCodes.forEach((code) => {
+            let rating;
+            if (code !== 'Overall') {
+              rating = myRatings.find((x) => x.testCode === code);
+            } else {
+              rating = myRatings.find((x) => x.testCode === '');
+            }
+            $scope.ratingTable.push({ ...rating, type: 'rating' });
+          });
+        });
+      }
+    };
+
+    $scope.updateCharts = function () {
+      $scope.selectedTests =
+        $scope.query.allTests === 1
+          ? $scope.allTests
+          : $scope.allTests.filter((test) => $scope.query.tests[test.id] === 1);
+
+      $scope.selectedTestCodes = $scope.selectedTests.map((test) => test.code);
+      makeScoresDataSet();
+      drawScoresChart();
+      makeSummaryDataSet();
+      $timeout(function () {
+        requestAnimationFrame(function () {
+          drawSummaryChart();
+        });
+      }, 0);
+    };
+
+    $scope.print = function () {
+      $window.print();
+    };
+
+    $scope.getAdminName = function () {
+      if ($scope.scoresCollection && $scope.scoresCollection.length > 0) {
+        return $scope.scoresCollection[0].admin_login;
+      } else {
+        return ' ';
+      }
+    };
+  },
 });

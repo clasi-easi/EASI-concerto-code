@@ -7,11 +7,8 @@
   margin: auto;
   padding: 8px;
   width: 100%;
-}
-
-.stem {
-  margin: 1em 0;
-  font-size: 1em;
+    overflow-y: auto;
+  position: relative;
 }
 
 .item {
@@ -27,4 +24,16 @@ test-footer {
   position: sticky; 
   top: 0;
   z-index: 1;
+}
+
+.skip-reason {
+  width: 300px;
+  min-width: 300px;
+  flex-shrink: 0;
+  margin: 0px 12px 0 0;
+  transform: translateY(-4px);
+}
+
+.skip-reason md-select {
+  width: 100%;
 }

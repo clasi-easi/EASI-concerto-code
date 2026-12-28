@@ -1,0 +1,25 @@
+.item-options {
+  transition: all 0.25s;
+}
+
+.item-options:focus {
+  padding: 8px;
+  border: 1px solid;
+  outline: none;
+}
+.item-reactivity {
+  transition: all 0.25s;
+}
+
+.item-reactivity:focus-within {
+  padding: 8px;
+  border: 1px solid;
+}
+
+.item-reactivity-inputs-container > * {
+  flex: 1;
+}
+
+.skip {
+  margin: 0.5em 0;
+}

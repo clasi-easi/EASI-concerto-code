@@ -1,38 +1,67 @@
-if(!is.na(settings$scoringalgo)) {
-  scoringModuleName = paste0("EASI-scoring-", settings$scoringalgo)
-  scores = concerto.test.run(scoringModuleName, list(
-    items=items,
-    responses=responses,
-    settings=settings,
-    scores=scores,
-    session=session,
-    test=test
-  ))$scores
-} else {
-  scores = list(
-    "raw score" = sum(responses$score, na.rm=T)
-  )
+concerto.log("hi from EASI-test__scoring__code.R")
+
+runPraxisCompositeScoring <- function(settings, participant_id) {
+  scoringModuleName <- "EASI-scoring-composite"
+  scoringResult <- concerto.test.run(scoringModuleName, list(
+    settings = settings,
+    participant_id = participant_id
+  ))
 }
 
-#cleaning past scores
-scoresTable = paste0(test$code, "_scores")
-concerto.table.query("DELETE FROM {{scoresTable}} WHERE session_id='{{session_id}}'", list(scoresTable=scoresTable, session_id=session$id))
+# updated discontinue/discontinueReason for the current test
+runReactivityCompositeScoring <- function(settings, participant_id) {
+  scoringModuleName <- "EASI-scoring-reactivity"
+  scoringResult <- concerto.test.run(scoringModuleName, list(
+    settings = settings,
+    participant_id = participant_id
+  ))
+}
 
-#adding latest scores
-concerto.log(scores, "SCORES")
-if(is.list(scores) && length(scores) > 0) {
-  insertSql = concerto.table.insertParams("INSERT INTO {{scoresTable}} (session_id, name, value, timeCreated, participant_id) VALUES ", list(scoresTable=scoresTable))
-  scoreValuesSqlArray = NULL
-  for(scoreName in ls(scores)) {
-    scoreValuesSql = concerto.table.insertParams("('{{session_id}}', '{{name}}', IF('{{value}}'='', NULL, '{{value}}'), NOW(), '{{participant_id}}')", list(
-      session_id=session$id,
-      name=scoreName,
-      value=scores[[scoreName]],
-      participant_id=session$participant_id
-    ))
-    scoreValuesSqlArray = c(scoreValuesSqlArray, scoreValuesSql)
+
+getCompositeGroups <- function(compositeGroup) {
+  if (is.null(compositeGroup) ||
+    length(compositeGroup) == 0 ||
+    is.na(compositeGroup) ||
+    compositeGroup == "") {
+    return(character(0))
   }
 
-  insertSql = paste0(insertSql, paste0(scoreValuesSqlArray, collapse=","))
-  concerto.table.query(insertSql)
+  trimws(strsplit(compositeGroup, ",")[[1]])
+}
+
+items$test <- test$code
+responses$test <- test$code
+
+settings$testIteration <- session$testIteration
+settings$testCode <- test$code
+settings$sessionId <- session$id
+
+hasCompleteResponses <- all(items$id %in% responses$item_id) &&
+  !any(responses$skipped == 1, na.rm = TRUE)
+
+scores <- list()
+
+if (concerto$globals$easi$lib$isValid(settings$scoringalgo)) {
+  if (test$allowIncomplete || hasCompleteResponses) {
+    scores <- concerto$globals$easi$lib$calcScores(responses, items, settings)
+  } else {
+    concerto.log("Incomplete or skipped responses - removing existing scores")
+  }
+}
+if (is.null(scores)) {
+  concerto.log("No scores returned from scoring module")
+}
+concerto$globals$easi$lib$updateScoreTable(test$code, session$id, settings$participantId, scores)
+
+compositeGroups <- getCompositeGroups(test$compositeGroup)
+
+if ("PRAXIS" %in% compositeGroups) {
+  # PRAXIS
+  runPraxisCompositeScoring(settings, session$participant_id)
+}
+
+if ("REACTIVITY" %in% compositeGroups) {
+  settings$discontinued <- testStatus$discontinued
+  settings$discontinueReason <- testStatus$discontinueReason
+  runReactivityCompositeScoring(settings, session$participant_id)
 }

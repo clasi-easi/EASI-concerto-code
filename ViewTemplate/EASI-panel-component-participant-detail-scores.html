@@ -1,30 +1,51 @@
 <src>
 	<div class="print-header">{{'panel_results_tested_by'|trans}} <strong>[[getAdminName()]]</strong></div>
-	<div class="print-header">{{'panel_results_client'|trans}} <strong>#[[participant.id]], [[participant.initials]], [[participant.dateOfBirth]]</strong></div>
-	
+	<div class="print-header">{{'panel_results_client'|trans}} <strong>#[[participant.id]], [[participant.initials]],
+			[[participant.dateOfBirth]]</strong></div>
+
 	<div layout="row" layout-align="end center" class="actions">
 		<md-button class="md-raised" ng-click="print()"><md-icon>printer</md-icon> {{'print'|trans}}</md-button>
-		<md-button class="md-raised" ng-click="getScores()"><md-icon>refresh</md-icon> {{'refresh'|trans}}</md-button>
+		<md-button class="md-raised" ng-click="fetchScores()"><md-icon>refresh</md-icon> {{'refresh'|trans}}</md-button>
 	</div>
 
 	<md-subheader class="md-primary expandable" ng-click="expandables.tests = !expandables.tests">
 		<md-icon>[[expandables.tests ? 'expand_more' : 'expand_less']]</md-icon>
 		{{'panel_results_tests'|trans}}
 	</md-subheader>
+
 	<div layout="row" layout-wrap="" layout-align="start center" class="md-dense" ng-show="expandables.tests">
-		<md-switch ng-model="query.allTests" ng-true-value="1" ng-false-value="0" ng-change="getScores()">
+		<md-switch ng-model="query.allTests" ng-true-value="1" ng-false-value="0" ng-change="allTestsChanged()">
 			{{'all_tests'|trans}}
 		</md-switch>
-		<md-switch ng-model="query.tests[test.id]" ng-true-value="1" ng-false-value="0" ng-repeat="test in testService.collection" ng-change="getScores()" ng-if="query.allTests === 0">
+		<!-- <div ng-show="query.allTests == 1">
+			<md-switch ng-model="displayEmpty" ng-change="allTestsChanged()">
+				{{'panel_results_show_empty'|trans}}
+			</md-switch> 
+		</div> -->
+		<md-switch ng-model="query.tests[test.id]" ng-true-value="1" ng-false-value="0"
+			ng-repeat="test in testSelections" ng-change="testSelectionChanged()" ng-show="query.allTests == 0">
 			[[test.code]]
 		</md-switch>
 	</div>
+	<div layout="row" layout-align="start center">
+		<md-input-container>
+			<label>{{'panel_session_test_iteration'|trans}}</label>
+			<md-select ng-model="query.testIteration" ng-change="fetchScores()">
+				<md-option ng-repeat="testIteration in testSessionIterations" value="{{testIteration.value}}">
+					{{testIteration.label}}
+				</md-option>
+			</md-select>
+		</md-input-container>
 
+	</div>
+
+	<!-- The z score graph -->
 	<div ng-show="summaryDataSets.length > 0" class="print-page">
 		<md-subheader class="md-primary expandable" ng-click="expandables.summary = !expandables.summary">
 			<md-icon>[[expandables.summary ? 'expand_more' : 'expand_less']]</md-icon>
 			{{'panel_results_scores_summary'|trans}}
 		</md-subheader>
+
 		<div layout="column" layout-align="center center" ng-show="expandables.summary && summaryDataSets.length > 0">
 			<div class="chart-container">
 				<canvas id="summaryChart"></canvas>
@@ -32,29 +53,54 @@
 		</div>
 	</div>
 
+	<!-- Display of all test scores -->
 	<div ng-show="scoresCollection.length > 0" class="print-page">
 		<md-subheader class="md-primary expandable" ng-click="expandables.details = !expandables.details">
 			<md-icon>[[expandables.details ? 'expand_more' : 'expand_less']]</md-icon>
 			{{'panel_results_results'|trans}}
 		</md-subheader>
 		<div ng-show="expandables.details">
-			<fieldset ng-repeat="test in tests" ng-if="getTestScores(test.code).length > 0" style="align-self: stretch; page-break-inside: avoid;">
-				<legend>{{test.title_trans|trans}}</legend>
+			<div ng-repeat="scoreObject in scoreObjects">
+				<scores-fieldset score-object="scoreObject"></scores-fieldset>
+			</div>
 
-				<md-list layout="row" layout-wrap layout-align="start start">
-					<md-list-item class="md-2-line score-item" ng-repeat="score in getTestScores(test.code)">
-						<div class="md-list-item-text" layout="column">
-							<h4>{{score.name|trans}}</h4>
-							<p>[[score.value]]</p>
-						</div>
-					</md-list-item>
-				</md-list>
+			<fieldset ng-if="ratingTable.length > 0" style="align-self: stretch; page-break-inside: avoid;">
+				<legend>{{'Reactivity Ratings'|trans}}</legend>
+				<md-table-container class="reactivity-table-container">
+					<table md-table ng-model="ratingTable">
+						<thead md-head>
+							<tr md-row>
+								<th md-column>{{'Test'|trans}}</th>
+								<th md-column>{{'Rating'|trans}}</th>
+							</tr>
+						</thead>
+						<tbody md-body>
+							<tr md-row ng-repeat="rating in ratingTable">
+								<td md-cell>
+									<div style="font-weight: 500;" ng-if="rating.type === 'header'">
+										{{rating.trait|trans}}
+									</div>
+									<div ng-if="rating.type !== 'header'"
+										ng-style="{'font-weight': rating.testTitle === 'Overall' ? 500 : 'normal'}">
+										{{rating.testTitle | trans}}
+									</div>
+								</td>
+								<td md-cell>
+									<div ng-if="rating.type !== 'header'">
+										{{rating.rating|trans}}
+									</div>
 
-				<p ng-repeat="score in getTestScores(test.code, true)">{{score.feedback_trans|trans}}</p>
+								</td>
+							</tr>
+						</tbody>
+					</table>
+				</md-table-container>
+
 			</fieldset>
 		</div>
 	</div>
 
+	<!-- graph of all scores -->
 	<div ng-show="scoresDataSets.length > 0" class="print-page">
 		<md-subheader class="md-primary expandable" ng-click="expandables.history = !expandables.history">
 			<md-icon>[[expandables.history ? 'expand_more' : 'expand_less']]</md-icon>
@@ -66,6 +112,7 @@
 			</div>
 		</div>
 	</div>
-	
-	<msg type="warning" ng-if="scoresDataSets.length === 0 && summaryDataSets.length === 0">{{'panel_results_no_data'|trans}}</msg>
+
+	<msg type="warning" ng-if="scoresDataSets.length === 0 && summaryDataSets.length === 0">
+		{{'panel_results_no_data'|trans}}</msg>
 </src>
